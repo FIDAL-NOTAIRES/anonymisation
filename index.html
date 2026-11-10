@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ANONYMISATION — FIDAL Notaires</title>
+<style>
+  :root { --nuit:#0F2238; --canard:#33838B; --fond:#F4F5F7; --carte:#fff; --bord:#D5DAE0; --texte:#0F2238; }
+  @media (prefers-color-scheme: dark) { :root { --fond:#0F2238; --carte:#16304D; --bord:#2B4A6B; --texte:#E8EDF2; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--fond); color:var(--texte); font:15px/1.5 "Segoe UI", system-ui, sans-serif; }
+  header { background:var(--nuit); color:#fff; padding:14px 20px; }
+  header h1 { margin:0; font-size:20px; font-weight:600; }
+  header p { margin:2px 0 0; color:#6DD5DC; font-size:13px; }
+  main { max-width:1000px; margin:0 auto; padding:18px 20px; }
+  section { background:var(--carte); border:1px solid var(--bord); border-radius:3px; padding:14px 16px; margin-bottom:14px; }
+  textarea { width:100%; min-height:200px; font:13px Consolas, monospace; border:1px solid var(--bord); border-radius:3px; padding:8px; background:var(--carte); color:var(--texte); }
+  select, button { font:inherit; padding:7px 12px; border-radius:3px; }
+  button { background:var(--canard); color:#fff; border:1px solid var(--canard); cursor:pointer; }
+  .att { font-size:13px; opacity:.75; }
+  pre { white-space:pre-wrap; font:13px Consolas, monospace; margin:0; }
+  .rang { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:10px 0; }
+</style>
+</head>
+<body>
+<header><h1>ANONYMISATION</h1><p>Bibliothèque commune des outils de l’étude — page de contrôle</p></header>
+<main>
+  <section>
+    <p class="att" style="margin-top:0">Cette page sert à vérifier ce qui partirait à l’analyse. Rien n’est envoyé : le texte reste dans ce navigateur. Les outils chargent la bibliothèque par <code>&lt;script src="/anonymisation.js"&gt;</code> depuis cette adresse.</p>
+    <textarea id="source" placeholder="Collez ici le texte d’une pièce…"></textarea>
+    <div class="rang">
+      <label for="type">Type de pièce</label><select id="type"></select>
+      <button id="go">Voir ce qui partirait</button>
+      <span class="att" id="version"></span>
+    </div>
+  </section>
+  <section>
+    <div class="att" id="bilan">—</div>
+    <pre id="sortie" style="margin-top:8px"></pre>
+  </section>
+</main>
+<script src="anonymisation.js"></script>
+<script>
+  const A = window.FidalAnonymisation;
+  document.getElementById('version').textContent = 'version ' + A.version;
+  const sel = document.getElementById('type');
+  sel.innerHTML = '<option value="">— choisir —</option>' + A.types.map((t) => '<option value="' + t.code + '">' + t.libelle + '</option>').join('');
+  document.getElementById('go').addEventListener('click', () => {
+    const r = A.anonymiser(document.getElementById('source').value, sel.value, { outil: 'page de contrôle' });
+    const bilan = document.getElementById('bilan'), sortie = document.getElementById('sortie');
+    if (!r.ok) { bilan.textContent = 'Envoi bloqué — ' + r.motif + '. ' + r.geste; sortie.textContent = ''; return; }
+    const d = Object.entries(r.retires).map(([k, v]) => v + ' × ' + k.toLowerCase()).join(', ');
+    bilan.textContent = 'Éléments retirés : ' + (d || 'aucun') + ' — version ' + r.version;
+    sortie.textContent = r.texte;
+  });
+</script>
+</body>
+</html>
