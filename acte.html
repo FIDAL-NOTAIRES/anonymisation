@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acte pour clausier</title>
+<style>
+  :root { --nuit:#0F2238; --canard:#33838B; --fond:#F4F5F7; --carte:#fff; --bord:#D5DAE0; --texte:#0F2238; --doux:#5B6B7C;
+          --alerte:#B3261E; --alerte-fond:#FDECEA; --ok:#1E7B4F; --ok-fond:#E6F4EC;
+          --c-personne:#FFE08A; --c-nom:#FFC9A8; --c-adresse:#BDE3FF; --c-date:#D7C8FF; --c-montant:#BFF0C8; --c-autre:#E2E6EA; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --fond:#0F2238; --carte:#16304D; --bord:#2B4A6B; --texte:#E8EDF2; --doux:#A9B7C6;
+      --alerte:#FF8A80; --alerte-fond:#3A1E22; --ok:#7FD8A6; --ok-fond:#173A2A;
+      --c-personne:#6B5A16; --c-nom:#6E3E22; --c-adresse:#1F4A6B; --c-date:#3E3270; --c-montant:#1F5A31; --c-autre:#34465A; }
+  }
+  :root[data-theme="dark"] { --fond:#0F2238; --carte:#16304D; --bord:#2B4A6B; --texte:#E8EDF2; --doux:#A9B7C6;
+    --alerte:#FF8A80; --alerte-fond:#3A1E22; --ok:#7FD8A6; --ok-fond:#173A2A;
+    --c-personne:#6B5A16; --c-nom:#6E3E22; --c-adresse:#1F4A6B; --c-date:#3E3270; --c-montant:#1F5A31; --c-autre:#34465A; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--fond); color:var(--texte); font:15px/1.5 "Segoe UI", system-ui, sans-serif; }
+  header { background:var(--nuit); color:#fff; padding:14px 20px; }
+  header h1 { margin:0; font-size:20px; font-weight:600; letter-spacing:.02em; }
+  header p { margin:2px 0 0; color:#6DD5DC; font-size:13px; }
+  main { max-width:1280px; margin:0 auto; padding:16px; }
+  section { background:var(--carte); border:1px solid var(--bord); border-radius:3px; padding:14px 16px; margin-bottom:14px; }
+  h2 { font-size:15px; margin:0 0 8px; font-weight:600; }
+  .att { font-size:13px; color:var(--doux); }
+  textarea { width:100%; min-height:120px; font:13px Consolas, monospace; border:1px solid var(--bord); border-radius:3px; padding:8px; background:var(--carte); color:var(--texte); }
+  button, input[type=text] { font:inherit; padding:6px 12px; border-radius:3px; }
+  button { background:var(--canard); color:#fff; border:1px solid var(--canard); cursor:pointer; }
+  button.second { background:transparent; color:var(--canard); }
+  button.petit { padding:2px 8px; font-size:12px; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  input[type=text] { border:1px solid var(--bord); background:var(--carte); color:var(--texte); width:100%; padding:4px 8px; font-size:13px; text-transform:uppercase; }
+  .rang { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .depot { border:2px dashed var(--bord); border-radius:3px; padding:18px; text-align:center; cursor:pointer; }
+  .depot.survol { border-color:var(--canard); }
+  .grille { display:grid; grid-template-columns: minmax(0,1fr) 380px; gap:14px; align-items:start; }
+  @media (max-width: 900px) { .grille { grid-template-columns: 1fr; } }
+  #sortie { white-space:pre-wrap; font:13px/1.6 Consolas, monospace; max-height:70vh; overflow:auto; margin:0; }
+  .et { border-radius:2px; padding:0 2px; cursor:help; }
+  .g-PERSONNE { background:var(--c-personne); } .g-NOM { background:var(--c-nom); } .g-ADRESSE { background:var(--c-adresse); }
+  .g-DATE, .g-NAISSANCE { background:var(--c-date); } .g-MONTANT { background:var(--c-montant); } .g-autre { background:var(--c-autre); }
+  .et.vise { outline:2px solid var(--canard); }
+  .reste { background:var(--alerte-fond); color:var(--alerte); font-weight:600; border-radius:2px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td { border-top:1px solid var(--bord); padding:5px 4px; vertical-align:top; }
+  td.orig { color:var(--doux); word-break:break-word; }
+  td:first-child { white-space:nowrap; }
+  .bandeau { padding:8px 12px; border-radius:3px; font-size:14px; margin-bottom:10px; }
+  .bandeau.alerte { background:var(--alerte-fond); color:var(--alerte); }
+  .bandeau.ok { background:var(--ok-fond); color:var(--ok); }
+  .liste-reste li { margin:4px 0; display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .liste-reste { list-style:none; padding:0; margin:0; }
+  .mot { font-weight:600; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header><h1>ACTE POUR CLAUSIER</h1><p>Anonymisation d’un acte avant son prédécoupage pour MONETA — rien ne quitte ce poste</p></header>
+<main>
+  <section id="etape-depot">
+    <h2>1. L’acte</h2>
+    <div class="depot" id="depot" tabindex="0">Glissez ici l’acte en Word (.docx) ou en texte (.txt), ou cliquez pour le choisir.
+      <input type="file" id="fichier" accept=".docx,.txt" hidden></div>
+    <p class="att" style="margin:8px 0">Ou collez le texte :</p>
+    <textarea id="colle" placeholder="Texte de l’acte…"></textarea>
+    <div class="rang" style="margin-top:8px">
+      <button id="lancer">Anonymiser</button>
+      <button class="second" id="effacer">Tout effacer</button>
+      <span class="att" id="version"></span>
+    </div>
+    <p class="att" style="margin-bottom:0">Le texte est lu et traité dans ce navigateur : il n’est envoyé nulle part, ni gardé après fermeture de la page.</p>
+  </section>
+
+  <div id="resultat" hidden>
+    <div class="bandeau" id="bandeau"></div>
+    <div class="grille">
+      <section>
+        <h2>2. Texte anonymisé <span class="att">— survolez un champ pour voir ce qu’il remplace</span></h2>
+        <pre id="sortie"></pre>
+      </section>
+      <div>
+        <section>
+          <h2>3. À vérifier <span class="att" id="nb-reste"></span></h2>
+          <p class="att" style="margin-top:0">Mots restés en clair qui pourraient être un nom. Tranchez chacun : le texte ne peut pas être récupéré avant.</p>
+          <ul class="liste-reste" id="reste"></ul>
+          <div class="rang" style="margin-top:8px"><button class="second petit" id="tout-garder">Tout garder…</button></div>
+        </section>
+        <section>
+          <h2>4. Champs <span class="att">— renommez si utile (ex. DONATEUR)</span></h2>
+          <table><tbody id="champs"></tbody></table>
+          <datalist id="roles">
+            <option value="NOTAIRE"><option value="DONATEUR"><option value="DONATRICE"><option value="DONATAIRE 1"><option value="DONATAIRE 2"><option value="DONATAIRE 3">
+            <option value="CONJOINT"><option value="ÉPOUX"><option value="ÉPOUSE"><option value="VENDEUR"><option value="ACQUÉREUR"><option value="PRIX"><option value="VALEUR DU BIEN">
+            <option value="SOULTE"><option value="DATE DE L'ACTE"><option value="DATE DU MARIAGE"><option value="ADRESSE DU BIEN"><option value="DOMICILE"><option value="RÉFÉRENCES CADASTRALES">
+          </datalist>
+        </section>
+        <section>
+          <h2>5. Récupérer</h2>
+          <div class="rang">
+            <button id="copier" disabled>Copier le texte</button>
+            <button id="telecharger" disabled>Télécharger (.txt)</button>
+          </div>
+          <p class="att" id="etat-export" style="margin-bottom:0"></p>
+        </section>
+      </div>
+    </div>
+  </div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script src="anonymisation.js"></script>
+<script>
+(function () {
+  'use strict';
+  const A = window.FidalAnonymisation;
+  const $ = (id) => document.getElementById(id);
+  $('version').textContent = 'bibliothèque ' + A.version;
+
+  // Tout reste en mémoire, dans cette page : rien dans le navigateur, rien sur un serveur.
+  let source = '', nomFichier = '', noms = [], garder = [], renommer = {}, dernier = null;
+
+  function lireFichier(f) {
+    nomFichier = f.name;
+    if (/\.txt$/i.test(f.name)) { f.text().then((t) => { $('colle').value = t; lancer(); }); return; }
+    if (!window.mammoth) { alert('Le lecteur Word n’a pas pu être chargé (connexion). Collez le texte à la place.'); return; }
+    f.arrayBuffer().then((b) => mammoth.extractRawText({ arrayBuffer: b })).then((r) => { $('colle').value = r.value; lancer(); })
+      .catch(() => alert('Ce fichier n’a pas pu être lu. Vérifiez qu’il s’agit d’un Word (.docx) non protégé.'));
+  }
+  const depot = $('depot');
+  depot.addEventListener('click', () => $('fichier').click());
+  depot.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') $('fichier').click(); });
+  $('fichier').addEventListener('change', (e) => { if (e.target.files[0]) lireFichier(e.target.files[0]); e.target.value = ''; });
+  ['dragenter', 'dragover'].forEach((ev) => depot.addEventListener(ev, (e) => { e.preventDefault(); depot.classList.add('survol'); }));
+  ['dragleave', 'drop'].forEach((ev) => depot.addEventListener(ev, (e) => { e.preventDefault(); depot.classList.remove('survol'); }));
+  depot.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f) lireFichier(f); });
+
+  function lancer() {
+    source = $('colle').value; noms = []; garder = []; renommer = {};
+    calculer();
+  }
+  function calculer() {
+    const r = A.anonymiserActe(source, { outil: 'ACTE POUR CLAUSIER', noms, garder, renommer });
+    if (!r.ok) { $('resultat').hidden = false; $('bandeau').className = 'bandeau alerte'; $('bandeau').textContent = r.motif + ' — ' + r.geste; $('sortie').textContent = ''; return; }
+    dernier = r; afficher(r);
+  }
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function genre(lib) { const g = lib.replace(/^\[|\]$/g, '').replace(/ \d+$/, ''); return ['PERSONNE', 'NOM', 'ADRESSE', 'DATE', 'NAISSANCE', 'MONTANT'].includes(g) ? g : 'autre'; }
+
+  function afficher(r) {
+    $('resultat').hidden = false;
+    // Étiquette affichée -> étiquette d'origine (pour retrouver ce qu'elle remplace)
+    const versOrig = {};
+    Object.keys(r.table).forEach((e) => { const nv = renommer[e] ? '[' + renommer[e].trim().toUpperCase() + ']' : e; (versOrig[nv] = versOrig[nv] || []).push(e); });
+    const restes = r.a_verifier.map((x) => x.mot);
+    let h = esc(r.texte).replace(/\[[^\]\n]{1,60}\]/g, (m) => {
+      const origs = versOrig[m]; if (!origs) return m;
+      const titre = origs.map((e) => r.table[e].join(' · ')).join(' · ');
+      return '<span class="et g-' + genre(origs[0]) + '" data-e="' + esc(m) + '" title="' + esc(titre) + '">' + esc(m) + '</span>';
+    });
+    if (restes.length) {
+      const re = new RegExp('(?<![A-Za-zÀ-ÿ])(' + restes.map((m) => m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?![A-Za-zÀ-ÿ])', 'g');
+      h = h.split(/(<[^>]+>[^<]*<\/span>)/).map((b, i) => i % 2 ? b : b.replace(re, '<mark class="reste">$1</mark>')).join('');
+    }
+    $('sortie').innerHTML = h;
+
+    const nb = r.a_verifier.length;
+    $('nb-reste').textContent = nb ? '(' + nb + ')' : '';
+    $('reste').innerHTML = nb ? r.a_verifier.map((x, i) =>
+      '<li><span class="mot">' + esc(x.mot) + '</span><span class="att">× ' + x.nombre + ' — ' + esc(x.raison) + '</span>' +
+      '<button class="petit" data-nom="' + i + '">C’est un nom</button><button class="petit second" data-garder="' + i + '">Garder</button></li>').join('')
+      : '<li class="att">Rien à vérifier.</li>';
+    $('tout-garder').hidden = !nb;
+
+    const totaux = Object.entries(r.retires).map(([k, v]) => v + ' ' + k.toLowerCase()).join(', ');
+    $('bandeau').className = 'bandeau ' + (nb ? 'alerte' : 'ok');
+    $('bandeau').textContent = (nb ? nb + ' mot' + (nb > 1 ? 's' : '') + ' à vérifier avant de récupérer le texte. ' : 'Tout est tranché. ') + 'Remplacés : ' + (totaux || 'rien') + '.';
+
+    $('champs').innerHTML = Object.keys(r.table).map((e) =>
+      '<tr><td><span class="et g-' + genre(e) + '">' + esc(e) + '</span></td><td class="orig">' + esc(r.table[e].join(' · ')) + '</td>' +
+      '<td style="width:130px"><input type="text" list="roles" data-ren="' + esc(e) + '" value="' + esc(renommer[e] || '') + '" placeholder="renommer"></td></tr>').join('');
+
+    $('copier').disabled = $('telecharger').disabled = nb > 0;
+    $('etat-export').textContent = nb ? 'Bloqué tant que la liste « À vérifier » n’est pas vide.' : 'Le nom du fichier téléchargé ne reprend pas celui de l’acte (il peut contenir un nom).';
+  }
+
+  $('reste').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b || !dernier) return;
+    if (b.dataset.nom != null) noms.push(dernier.a_verifier[+b.dataset.nom].mot);
+    if (b.dataset.garder != null) garder.push(dernier.a_verifier[+b.dataset.garder].mot);
+    calculer();
+  });
+  $('tout-garder').addEventListener('click', () => {
+    if (!dernier) return;
+    const liste = dernier.a_verifier.map((x) => x.mot).join(', ');
+    if (!confirm('Garder en clair TOUS ces mots ?\n\n' + liste + '\n\nÀ ne faire qu’après les avoir tous relus : aucun ne doit être un nom.')) return;
+    garder = garder.concat(dernier.a_verifier.map((x) => x.mot)); calculer();
+  });
+  $('champs').addEventListener('change', (e) => {
+    const i = e.target.closest('input[data-ren]'); if (!i) return;
+    const v = i.value.trim().replace(/[\[\]]/g, '');
+    if (v) renommer[i.dataset.ren] = v; else delete renommer[i.dataset.ren];
+    calculer();
+  });
+  $('sortie').addEventListener('mouseover', (e) => {
+    const s = e.target.closest('.et'); document.querySelectorAll('.et.vise').forEach((x) => x.classList.remove('vise'));
+    if (s) document.querySelectorAll('.et[data-e="' + CSS.escape(s.dataset.e) + '"]').forEach((x) => x.classList.add('vise'));
+  });
+  $('lancer').addEventListener('click', lancer);
+  $('effacer').addEventListener('click', () => {
+    source = ''; nomFichier = ''; noms = []; garder = []; renommer = {}; dernier = null;
+    $('colle').value = ''; $('sortie').innerHTML = ''; $('resultat').hidden = true;
+  });
+  $('copier').addEventListener('click', () => {
+    if (!dernier || dernier.a_verifier.length) return;
+    navigator.clipboard.writeText(dernier.texte).then(() => { $('etat-export').textContent = 'Texte copié.'; });
+  });
+  $('telecharger').addEventListener('click', () => {
+    if (!dernier || dernier.a_verifier.length) return;
+    const d = new Date(), z = (n) => String(n).padStart(2, '0');
+    const nom = 'acte_anonymise_' + d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '_' + z(d.getHours()) + z(d.getMinutes()) + '.txt';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([dernier.texte], { type: 'text/plain;charset=utf-8' }));
+    a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+})();
+</script>
+</body>
+</html>
