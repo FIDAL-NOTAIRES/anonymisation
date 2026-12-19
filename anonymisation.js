@@ -31,7 +31,7 @@
 (function (racine) {
   'use strict';
 
-  var VERSION = '1.0.0'; // 10/11/2026 : fiches acte, bail commercial, bail d'habitation, non défini
+  var VERSION = '1.1.0'; // 19/12/2026 : fiche « acte pour clausier » (anonymiserActe) ; avant 1.0.0 (10/11/2026) : acte, bail commercial, bail d'habitation, non défini
 
   // ------------------------------------------------------------------
   // Liste de qualification, figée (arbitrage du 01/10/2026)
@@ -168,9 +168,310 @@
     };
   }
 
+  // ==================================================================
+  // FICHE « ACTE POUR CLAUSIER » (arbitrages du 07/10 et du 19/12/2026)
+  // ------------------------------------------------------------------
+  // Pour les actes NON PUBLIÉS (donation entre époux…) donnés à Claude pour
+  // le prédécoupage de MONETA. On ne supprime pas : on REMPLACE noms,
+  // prix, dates, adresses, cadastre… par des CHAMPS ([PERSONNE 1],
+  // [MONTANT 2]…), que le collaborateur peut renommer ([DONATEUR]…).
+  // Exigence : AUCUNE ERREUR. D'où trois filets :
+  //  1) un nom trouvé une fois est remplacé PARTOUT (même seul, sans
+  //     civilité ni prénom), et un prénom isolé reprend l'étiquette de sa
+  //     personne ;
+  //  2) tout mot en capitales ou à majuscule initiale qui n'est ni un mot
+  //     d'acte connu ni déjà remplacé est rendu dans « a_verifier » : la
+  //     page bloque l'export tant que chacun n'est pas tranché ;
+  //  3) au prédécoupage, Claude signale tout nom resté ou champ incohérent.
+  // Cette fiche n'entre PAS dans la liste de qualification des autres
+  // outils (TYPES) : elle sert au seul prédécoupage des actes.
+  // ==================================================================
+
+  var LETTRE = 'A-Za-zÀ-ÖØ-öø-ÿ';
+  var AV = '(?<![' + LETTRE + '])';      // pas de lettre avant
+  var AP = '(?![' + LETTRE + '])';       // pas de lettre après
+  var NOMBRES = '(?:zéro|zero|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingts?|trente|quarante|cinquante|soixante|cents?|mille|mil|millions?|milliards?|et)';
+  var SUITE_NOMBRES = AV + NOMBRES + '(?:[\\s\\-]+' + NOMBRES + ')*' + AP;
+  var MOIS = '(?:janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre)';
+
+  // Montants : « 100 000 EUR », « 250.000,50 € », « CENT MILLE EUROS »,
+  // « deux millions d'euros ».
+  var RA_MONTANT_CHIFFRES = new RegExp('(?<![\\d])\\d{1,3}(?:[ .\\u00a0\\u202f]\\d{3})*(?:,\\d{1,2})?\\s?(?:€|euros?|EUR)' + AP, 'gi');
+  var RA_MONTANT_LETTRES = new RegExp(SUITE_NOMBRES + '(?:\\s+d[\'’]\\s*|\\s+)euros?' + AP + '(?:\\s+et\\s+' + SUITE_NOMBRES + '\\s+centimes?)?', 'gi');
+  // Dates : « 03/03/1970 », « 1er mars 2026 », « le quinze janvier »,
+  // « premier mars deux mille vingt-six », « mars 2025 », « l'an deux mille vingt-six ».
+  var RA_DATE_CHIFFRES = /(?<![\d\/])\d{1,2}[\/.\-]\d{1,2}[\/.\-](?:\d{4}|\d{2})(?![\d\/])/g;
+  var RA_DATE_MOIS = new RegExp('(?:(?<![\\d])\\d{1,2}(?:er)?|' + AV + 'premier|' + SUITE_NOMBRES + ')\\s+' + MOIS + AP + '(?:\\s+(?:\\d{4}(?!\\d)|' + SUITE_NOMBRES + '))?', 'gi');
+  var RA_DATE_MOIS_AN = new RegExp(AV + MOIS + '\\s+\\d{4}(?!\\d)', 'gi');
+  var RA_DATE_AN = new RegExp(AV + 'l[\'’]an\\s+' + SUITE_NOMBRES, 'gi');
+  // Cadastre : « section AB numéro 123 », « cadastré AB n° 45 et 46 »,
+  // et, dans les tableaux, une case « AB » suivie d'une case « 123 ».
+  var RA_CADASTRE = new RegExp(AV + '(?:section\\s+|cadastr[ée]e?s?\\s+(?:section\\s+)?)[A-Z]{1,2}\\s*,?\\s*(?:n[°o]s?\\.?|numéros?)?\\s*\\d{1,4}(?:\\s*(?:,|et|à)\\s*(?:n[°o]\\s*)?\\d{1,4})*', 'g');
+  var RA_CADASTRE_TABLEAU = /(^|\n)[ \t]*([A-Z]{1,2})[ \t]*\n+[ \t]*(\d{1,4})[ \t]*(?=\n|$)/g;
+  // Numéros d'immatriculation (SIREN, SIRET, RCS), seulement s'ils sont annoncés.
+  var RA_SIREN = /(?<![\d])\d{3}[ \u00a0]?\d{3}[ \u00a0]?\d{3}(?:[ \u00a0]?\d{5})?(?![\d])/g;
+  // « née DUPONT », « épouse MARTIN », « veuve de Monsieur LEROY »
+  var RA_LIEN = new RegExp(AV + '(épouse|époux|née|veuve|veuf|divorcée|divorcé)(\\s+(?:de\\s+)?(?:Monsieur\\s+|Madame\\s+|M\\.\\s+|Mme\\s+)?)(' + NOM_MAJ + ')' + AP, 'g');
+
+  // Mots d'acte écrits en capitales qui ne sont jamais des noms (comparés
+  // sans accents). Liste à compléter au fil des actes : un ajout ici change
+  // le numéro de version.
+  var MOTS_ACTE = ('ARTICLE ARTICLES TITRE CHAPITRE PARTIE PARTIES PREMIERE PREMIER DEUXIEME TROISIEME QUATRIEME CINQUIEME SIXIEME ' +
+    'DONATION DONATIONS PARTAGE DONATEUR DONATEURS DONATRICE DONATRICES DONATAIRE DONATAIRES ATTRIBUTAIRE ATTRIBUTAIRES ' +
+    'ENTRE EPOUX EPOUSE CONJOINT CONJOINTS SURVIVANT VENDEUR VENDEURS VENDERESSE ACQUEREUR ACQUEREURS BENEFICIAIRE BENEFICIAIRES ' +
+    'PROMETTANT PROMESSE VENTE NOTAIRE NOTAIRES SOUSSIGNE SOUSSIGNEE OFFICE ETUDE ETAT CIVIL BIEN BIENS IMMEUBLE IMMEUBLES PRIX CHARGES CONDITIONS ' +
+    'DESIGNATION ORIGINE PROPRIETE PROPRIETES PUBLICITE FONCIERE SERVICE ACTE ACTES IDENTIFICATION PRESENCE REPRESENTATION REPRESENTE REPRESENTEE ' +
+    'DECLARATIONS DECLARATION FISCALES FISCALE ENREGISTREMENT AFFIRMATION SINCERITE ELECTION DOMICILE FIN LOT LOTS SECTION ' +
+    'EUROS EURO EUR SCI SARL SAS SASU SA SNC SCP SELARL SELAS EURL GIE RCS SIREN SIRET TVA CGI DPE ERP PLU DIA CU ' +
+    'ET OU LE LA LES DE DU DES AU AUX EN PAR POUR SUR UN UNE IL ILS ELLE ELLES AN ANS QUI QUE DONT A L D N NO CE CET CETTE CES SON SA SES LEUR LEURS ' +
+    'MILLE MIL CENT CENTS VINGT TRENTE QUARANTE CINQUANTE SOIXANTE DIX ONZE DOUZE TREIZE QUATORZE QUINZE SEIZE DEUX TROIS QUATRE CINQ SIX SEPT HUIT NEUF ' +
+    'JANVIER FEVRIER MARS AVRIL MAI JUIN JUILLET AOUT SEPTEMBRE OCTOBRE NOVEMBRE DECEMBRE ' +
+    'DECES USUFRUIT USUFRUITIER USUFRUITIERE NUE NU PLEINE RESERVE RESERVATAIRE QUOTITE DISPONIBLE RAPPORT REDUCTION RETOUR INTERDICTION ALIENER HYPOTHEQUER ' +
+    'HYPOTHEQUE PRIVILEGE CERTIFICAT ANNEXE ANNEXES OBJET ESTIMATION EVALUATION VALEUR VALEURS REGIME MATRIMONIAL COMMUNAUTE SEPARATION PACS CAPACITE ABSENCE ' +
+    'OBSERVATIONS OBSERVATION MENTION MENTIONS DROITS DROIT FRAIS PAIEMENT QUITTANCE ACCEPTATION ACCEPTE ACCEPTENT CHARGE CHARGES CLAUSE CLAUSES ' +
+    'MONSIEUR MADAME MADEMOISELLE MAITRE ME M MME MLLE MM MMES DOCTEUR DR FRANCE REPUBLIQUE FRANCAISE FRANCAIS NATIONALITE ' +
+    'EXPOSE PREALABLE DISPOSITIONS GENERALES PARTICULIERES FINALES DIVERSES DONT ACTE FAIT SIGNE SIGNATURE SIGNATURES PARAPHE PARAPHES ' +
+    'LIQUIDATION MASSE CALCUL TOTAL SOULTE SOULTES LOTISSEMENT COPROPRIETE SYNDIC TERRAIN MAISON APPARTEMENT CAVE PARKING GARAGE ' +
+    'CONSTITUTION PERSONNE PERSONNES PHYSIQUE PHYSIQUES MORALE MORALES ASSOCIE ASSOCIES GERANT GERANTE SOCIETE SOCIETES PROCURATION MANDAT MANDATAIRE ' +
+    'COMPARUTION COMPARANT COMPARANTS INTERVENTION INTERVENANT SUBROGATION TESTAMENT TESTAMENTS SUCCESSION LEGS ' +
+    'PARIS PATRIMOINE IMMOBILIER IMMOBILIERE CIVILE FAMILIALE HOLDING GROUPE INVESTISSEMENT INVESTISSEMENTS ' +
+    'II III IV VI VII VIII IX XI XII XIII XIV XV XVI XVII XVIII XIX XX FIDAL').split(/\s+/);
+  // Mots à majuscule initiale courants dans un acte (hors début de phrase).
+  var MOTS_MAJ = ('Monsieur Madame Mademoiselle Maître Docteur République Française Français Française France Code Codes Etat État Conseil Cour Cassation Tribunal ' +
+    'Trésor Public Service Services Publicité Foncière Ministère Direction Générale Finances Publiques Notaire Notaires Office Chambre Supérieur Notariat ' +
+    'Europe Union Européenne Paris Fidal Euros Euro Article Articles Titre Chapitre Section Annexe Annexes Lot Lots Partie Parties ' +
+    'Janvier Février Mars Avril Mai Juin Juillet Août Septembre Octobre Novembre Décembre Lundi Mardi Mercredi Jeudi Vendredi Samedi Dimanche ' +
+    'Donateur Donateurs Donatrice Donataire Donataires Vendeur Acquéreur Bénéficiaire Promettant Société Sociétés Bien Biens Immeuble ' +
+    'Commune Département Préfecture Mairie Maire Ville Région Cadastre Impôts Fisc Administration Etude Étude Internet').split(/\s+/);
+
+  function sansAccent(s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  var ENS_ACTE = {}; MOTS_ACTE.forEach(function (m) { ENS_ACTE[m] = 1; });
+  var ENS_MAJ = {}; MOTS_MAJ.forEach(function (m) { ENS_MAJ[sansAccent(m).toUpperCase()] = 1; });
+  function motActe(m) { return !!ENS_ACTE[sansAccent(m).toUpperCase().replace(/['’]/g, '')]; }
+  function nomsCapitales(s) { return s.match(new RegExp('[' + MAJ + '][' + MAJ + '\'\\-]+', 'g')) || []; }
+  function echapper(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+  // Remplace seulement HORS des étiquettes déjà posées.
+  var R_ETIQUETTE = /(\[[A-ZÀ-ÖØ-Þ' \-]+ \d+\])/;
+  function horsEtiquettes(t, re, fn) {
+    return t.split(R_ETIQUETTE).map(function (bout, i) {
+      if (i % 2 === 1) return bout;
+      return bout.replace(re, fn);
+    }).join('');
+  }
+  // Une date citée dans une référence de texte (« loi du 6 juillet 1989 »)
+  // n'est pas une donnée du dossier : on la garde.
+  function referenceDeTexte(avant) {
+    return /(loi|décret|decret|ordonnance|arrêté|arrete|circulaire|directive|règlement|reglement|code|instruction|BOI|BOFiP|arrêt|arret|jurisprudence)\b[^.\n]{0,60}$/i.test(avant.slice(-80));
+  }
+
+  function anonymiserActe(texte, options) {
+    options = options || {};
+    var t = String(texte == null ? '' : texte).replace(/\r\n?/g, '\n');
+    if (t.replace(/\s+/g, '').length < 40) {
+      return Object.assign({ ok: false, code: 'vide', version: VERSION, type: 'acte_clausier' }, MOTIFS.vide);
+    }
+    var vus = {}, n = {}, table = {}, compte = {};
+    function etiq(genre, valeur, cle) {
+      var v = valeur.replace(/\s+/g, ' ').trim();
+      var k = genre + '|' + sansAccent(cle || v).toUpperCase();
+      if (!vus[k]) { n[genre] = (n[genre] || 0) + 1; vus[k] = '[' + genre + ' ' + n[genre] + ']'; table[vus[k]] = []; }
+      if (table[vus[k]].indexOf(v) < 0) table[vus[k]].push(v);
+      compte[genre] = (compte[genre] || 0) + 1;
+      return vus[k];
+    }
+    function noter_table(e, v) { v = v.replace(/\s+/g, ' ').trim(); if (table[e].indexOf(v) < 0) table[e].push(v); }
+    function nouvelle(genre) { n[genre] = (n[genre] || 0) + 1; var e = '[' + genre + ' ' + n[genre] + ']'; table[e] = []; return e; }
+
+    // Personnes : une étiquette par personne (prénom + nom), pour que les
+    // donataires d'une même famille restent DISTINCTS. Un nom de famille seul
+    // reprend l'étiquette de la personne s'il n'y en a qu'une à le porter,
+    // sinon une étiquette [NOM n] (ex. « SCI LEFÈVRE PATRIMOINE »).
+    var personnes = {};   // « PRÉNOMS NOM » -> étiquette
+    var parNom = {};      // NOM -> [clés de personnes]
+    var prenomsDe = {};   // Prénom -> [étiquettes]
+    var etiqNom = {};     // NOM -> étiquette [NOM n]
+    var CIVILITES = /^(Monsieur|Madame|Mademoiselle|M\.|Mme|Mlle|MM\.|Mmes|Maître|Maitre|Me|Docteur|Dr)$/;
+    function decomposer(brut, viaCivilite) {
+      var mots = brut.trim().split(/\s+/).filter(function (w) { return !CIVILITES.test(w); });
+      var caps = mots.filter(function (w) { return new RegExp('^[' + MAJ + '][' + MAJ + '\'\\-]+$').test(w) && !motActe(w); });
+      var nom = caps.length ? caps[caps.length - 1] : null;
+      var prenoms = mots.filter(function (w) {
+        return new RegExp('^' + PRENOM + '$').test(w) && !NON_PRENOMS.test(w) && !ENS_MAJ[sansAccent(w).toUpperCase()];
+      });
+      if (!nom && viaCivilite && prenoms.length) nom = prenoms.pop(); // « Maître Sophie Bernard »
+      if (!nom) return null;
+      return { nom: sansAccent(nom).toUpperCase(), forme: nom, prenoms: prenoms };
+    }
+    function inscrire(d) {
+      var cle = d.prenoms.length ? d.prenoms.join(' ') + ' ' + d.nom : null;
+      if (cle && !personnes[cle]) {
+        personnes[cle] = nouvelle('PERSONNE');
+        parNom[d.nom] = parNom[d.nom] || [];
+        parNom[d.nom].push(cle);
+        d.prenoms.forEach(function (p) {
+          prenomsDe[p] = prenomsDe[p] || [];
+          if (prenomsDe[p].indexOf(personnes[cle]) < 0) prenomsDe[p].push(personnes[cle]);
+        });
+      }
+      if (!cle && !parNom[d.nom]) parNom[d.nom] = [];
+    }
+    function etiquetteNom(nom) {
+      var lst = parNom[nom] || [];
+      if (lst.length === 1) return personnes[lst[0]];
+      if (lst.length === 0) { // nom jamais vu avec un prénom : une personne à part entière
+        personnes[nom] = personnes[nom] || nouvelle('PERSONNE');
+        parNom[nom] = [nom];
+        return personnes[nom];
+      }
+      return etiqNom[nom] || (etiqNom[nom] = nouvelle('NOM'));
+    }
+    function resoudre(brut, viaCivilite) {
+      var d = decomposer(brut, viaCivilite);
+      if (!d) return null;
+      var e = d.prenoms.length ? personnes[d.prenoms.join(' ') + ' ' + d.nom] : etiquetteNom(d.nom);
+      noter_table(e, brut);
+      compte[e.indexOf('[NOM') === 0 ? 'NOM' : 'PERSONNE'] = (compte[e.indexOf('[NOM') === 0 ? 'NOM' : 'PERSONNE'] || 0) + 1;
+      return e;
+    }
+
+    // 1. Coordonnées et numéros
+    [['COURRIEL', R_COURRIEL], ['TÉLÉPHONE', R_TELEPHONE], ['IBAN', R_IBAN], ['NUMÉRO DE SÉCURITÉ SOCIALE', R_SECU]].forEach(function (r) {
+      t = horsEtiquettes(t, r[1], function (m) { return etiq(r[0], m); });
+    });
+    // 2. Adresses : « demeurant … » (le verbe reste), puis adresses libres
+    t = horsEtiquettes(t, R_DEMEURANT, function (m) { var v = m.match(/^\S+/)[0]; return v + ' ' + etiq('ADRESSE', m.slice(v.length)); });
+    t = horsEtiquettes(t, R_ADRESSE, function (m) { return etiq('ADRESSE', m); });
+    // 3. Naissance (date et lieu ensemble)
+    t = horsEtiquettes(t, R_NAISSANCE, function (m) { return etiq('NAISSANCE', m); });
+    // 4. Cadastre
+    t = horsEtiquettes(t, RA_CADASTRE, function (m) { return etiq('CADASTRE', m); });
+    t = horsEtiquettes(t, RA_CADASTRE_TABLEAU, function (m, debut, sec, num) {
+      if (motActe(sec)) return m;
+      return debut + etiq('CADASTRE', sec + ' ' + num);
+    });
+    // 5. Montants
+    t = horsEtiquettes(t, RA_MONTANT_CHIFFRES, function (m) { return etiq('MONTANT', m); });
+    t = horsEtiquettes(t, RA_MONTANT_LETTRES, function (m) { return /^\s*et\b/i.test(m) ? m : etiq('MONTANT', m); });
+    // 6. Dates (sauf références de textes)
+    [RA_DATE_CHIFFRES, RA_DATE_MOIS, RA_DATE_MOIS_AN, RA_DATE_AN].forEach(function (re) {
+      t = horsEtiquettes(t, re, function () {
+        var a = arguments, m = a[0], pos = a[a.length - 2], s = a[a.length - 1];
+        if (/^\s*et\b/i.test(m)) return m;
+        if (referenceDeTexte(s.slice(0, pos))) return m;
+        return etiq('DATE', m);
+      });
+    });
+    // 7. Immatriculations annoncées
+    t = horsEtiquettes(t, RA_SIREN, function () {
+      var a = arguments, m = a[0], pos = a[a.length - 2], s = a[a.length - 1];
+      return /(SIREN|SIRET|RCS|immatricul\w*|numéro unique)[^.\n]{0,40}$/i.test(s.slice(Math.max(0, pos - 60), pos)) ? etiq('IMMATRICULATION', m) : m;
+    });
+    // 8. Personnes — d'abord on RECENSE tout l'acte (pour savoir combien de
+    // personnes portent chaque nom), ensuite on remplace.
+    var formes = {}; // NOM -> graphies rencontrées (LEFÈVRE, Lefèvre…)
+    function forme(d) { formes[d.nom] = formes[d.nom] || {}; formes[d.nom][d.forme] = 1; }
+    t.split(R_ETIQUETTE).forEach(function (bout, i) {
+      if (i % 2 === 1) return;
+      bout.replace(R_CIVIL, function (m) { var d = decomposer(m, true); if (d) { inscrire(d); forme(d); } return m; });
+      bout.replace(R_PRENOM_NOM, function (m) {
+        if (NON_PRENOMS.test(m.split(/\s+/)[0])) return m;
+        var d = decomposer(m, false); if (d) { inscrire(d); forme(d); } return m;
+      });
+      bout.replace(RA_LIEN, function (m, lien, entre, nom) { var d = decomposer(nom, false); if (d) { inscrire(d); forme(d); } return m; });
+    });
+    t = horsEtiquettes(t, RA_LIEN, function (m, lien, entre, nom) { var e = resoudre(nom, false); return e ? lien + entre + e : m; });
+    t = horsEtiquettes(t, R_CIVIL, function (m) { return resoudre(m, true) || m; });
+    t = horsEtiquettes(t, R_PRENOM_NOM, function (m) {
+      if (NON_PRENOMS.test(m.split(/\s+/)[0])) return m;
+      return resoudre(m, false) || m;
+    });
+    // 9. Noms ajoutés à la main par le collaborateur (filet n° 2)
+    (options.noms || []).forEach(function (nm) {
+      var f = String(nm).trim(); if (f.length < 2) return;
+      var c = sansAccent(f).toUpperCase();
+      if (!parNom[c]) parNom[c] = [];
+      formes[c] = formes[c] || {}; formes[c][f] = 1;
+    });
+    // 10. Propagation : un nom trouvé une fois est remplacé PARTOUT, seul,
+    // en capitales comme en minuscules à majuscule initiale.
+    Object.keys(parNom).sort(function (a, b) { return b.length - a.length; }).forEach(function (c) {
+      var vues = {}; vues[c] = 1;
+      Object.keys(formes[c] || {}).forEach(function (f) { vues[f] = 1; vues[f.toUpperCase()] = 1; vues[f.charAt(0) + f.slice(1).toLowerCase()] = 1; });
+      var alt = Object.keys(vues).sort(function (a, b) { return b.length - a.length; }).map(echapper).join('|');
+      var re = new RegExp('(?<![' + LETTRE + '\\-])(?:' + alt + ')(?![' + LETTRE + '\\-])', 'g');
+      t = horsEtiquettes(t, re, function (m) {
+        var e = etiquetteNom(c); noter_table(e, m);
+        compte[e.indexOf('[NOM') === 0 ? 'NOM' : 'PERSONNE'] = (compte[e.indexOf('[NOM') === 0 ? 'NOM' : 'PERSONNE'] || 0) + 1;
+        return e;
+      });
+    });
+    // 11. Prénoms isolés : l'étiquette de leur personne (si un seul porteur)
+    var ambigus = [];
+    Object.keys(prenomsDe).forEach(function (p) {
+      if (prenomsDe[p].length > 1) { ambigus.push(p); return; }
+      var e = prenomsDe[p][0];
+      t = horsEtiquettes(t, new RegExp(AV + echapper(p) + AP, 'g'), function (m) { noter_table(e, m); compte.PERSONNE = (compte.PERSONNE || 0) + 1; return e; });
+    });
+
+    // Filet n° 2 : ce qui reste et pourrait être un nom
+    var garder = {}; (options.garder || []).forEach(function (g) { garder[sansAccent(String(g)).toUpperCase()] = 1; });
+    var restes = {};
+    var motsMin = {};
+    t.replace(new RegExp(AV + '[' + MIN + ']+(?:-[' + MIN + ']+)*' + AP, 'g'), function (w) { motsMin[w] = 1; return w; });
+    var minuscules = { test: function (s) { return !!motsMin[s.trim()]; } };
+    function noter(mot, raison) {
+      var c = sansAccent(mot).toUpperCase();
+      if (garder[c]) return;
+      restes[c] = restes[c] || { mot: mot, nombre: 0, raison: raison };
+      restes[c].nombre++;
+    }
+    t.split(R_ETIQUETTE).forEach(function (bout, i) {
+      if (i % 2 === 1) return;
+      bout.replace(new RegExp(AV + '[' + MAJ + '][' + MAJ + '\'’\\-]+' + AP, 'g'), function (m) {
+        var propre = m.replace(/['’\-]+$/, '');
+        if (propre.length < 2 || motActe(propre) || propre.split(/['’\-]/).every(motActe)) return m;
+        noter(propre, 'en capitales');
+        return m;
+      });
+      bout.replace(new RegExp(AV + '[' + MAJ + '][' + MIN + ']{2,}(?:-[' + MAJ + '][' + MIN + ']+)?' + AP, 'g'), function (m, pos, s) {
+        if (ENS_MAJ[sansAccent(m).toUpperCase()] || NON_PRENOMS.test(m)) return m;
+        var avant = s.slice(Math.max(0, pos - 4), pos);
+        if (pos === 0 || /(^|[.!?:;«(\n\u2022\-–—]|\d\)?|°\))\s*$/.test(avant)) {
+          // Début de phrase : on ne le signale que si le mot n'apparaît JAMAIS
+          // en minuscules ailleurs dans l'acte (« Dupuis, clerc… » est signalé,
+          // « Les biens… » ne l'est pas).
+          if (minuscules.test(' ' + m.toLowerCase() + ' ')) return m;
+          noter(m, 'en début de phrase, jamais écrit en minuscules');
+          return m;
+        }
+        noter(m, ambigus.indexOf(m) >= 0 ? 'prénom porté par plusieurs personnes' : 'majuscule en milieu de phrase');
+        return m;
+      });
+    });
+    ambigus.forEach(function (p) { if (!restes[sansAccent(p).toUpperCase()] && t.indexOf(p) >= 0) noter(p, 'prénom porté par plusieurs personnes'); });
+    var a_verifier = Object.keys(restes).map(function (k) { return restes[k]; }).sort(function (a, b) { return b.nombre - a.nombre || a.mot.localeCompare(b.mot); });
+
+    // Renommage des champs par le collaborateur ([PERSONNE 1] -> [DONATEUR])
+    var ren = options.renommer || {};
+    Object.keys(ren).forEach(function (e) {
+      var nv = String(ren[e] || '').trim().toUpperCase().replace(/[\[\]]/g, '');
+      if (!nv || !table[e]) return;
+      t = t.split(e).join('[' + nv + ']');
+    });
+
+    var total = 0; for (var g in compte) total += compte[g];
+    return {
+      ok: true, texte: t, version: VERSION, type: 'acte_clausier',
+      table: table, retires: compte, a_verifier: a_verifier,
+      journal: { date: new Date().toISOString(), outil: options.outil || null, type: 'acte_clausier', fichier: options.fichier || null, elements_retires: total, detail: compte, version: VERSION }
+    };
+  }
+
   racine.FidalAnonymisation = {
     version: VERSION,
     types: TYPES.slice(),
-    anonymiser: anonymiser
+    anonymiser: anonymiser,
+    anonymiserActe: anonymiserActe
   };
 })(typeof window !== 'undefined' ? window : globalThis);
