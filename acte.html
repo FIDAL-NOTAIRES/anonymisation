@@ -118,7 +118,12 @@
   $('version').textContent = 'bibliothèque ' + A.version;
 
   // Tout reste en mémoire, dans cette page : rien dans le navigateur, rien sur un serveur.
-  let source = '', nomFichier = '', noms = [], garder = [], renommer = {}, dernier = null;
+  let source = '', nomFichier = '', noms = [], garder = [], renommer = {}, dernier = null, exporte = false;
+
+  // Garde-fou : confirmation avant de fermer ou recharger la page si un acte est en cours et n'a pas été récupéré.
+  window.addEventListener('beforeunload', (e) => {
+    if ((source || $('colle').value.trim()) && !exporte) { e.preventDefault(); e.returnValue = ''; }
+  });
 
   function lireFichier(f) {
     nomFichier = f.name;
@@ -142,7 +147,7 @@
   function calculer() {
     const r = A.anonymiserActe(source, { outil: 'ACTE POUR CLAUSIER', noms, garder, renommer });
     if (!r.ok) { $('resultat').hidden = false; $('bandeau').className = 'bandeau alerte'; $('bandeau').textContent = r.motif + ' — ' + r.geste; $('sortie').textContent = ''; return; }
-    dernier = r; afficher(r);
+    dernier = r; exporte = false; afficher(r);
   }
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function genre(lib) { const g = lib.replace(/^\[|\]$/g, '').replace(/ \d+$/, ''); return ['PERSONNE', 'NOM', 'ADRESSE', 'DATE', 'NAISSANCE', 'MONTANT'].includes(g) ? g : 'autre'; }
@@ -208,12 +213,12 @@
   });
   $('lancer').addEventListener('click', lancer);
   $('effacer').addEventListener('click', () => {
-    source = ''; nomFichier = ''; noms = []; garder = []; renommer = {}; dernier = null;
+    source = ''; nomFichier = ''; noms = []; garder = []; renommer = {}; dernier = null; exporte = false;
     $('colle').value = ''; $('sortie').innerHTML = ''; $('resultat').hidden = true;
   });
   $('copier').addEventListener('click', () => {
     if (!dernier || dernier.a_verifier.length) return;
-    navigator.clipboard.writeText(dernier.texte).then(() => { $('etat-export').textContent = 'Texte copié.'; });
+    navigator.clipboard.writeText(dernier.texte).then(() => { exporte = true; $('etat-export').textContent = 'Texte copié.'; });
   });
   $('telecharger').addEventListener('click', () => {
     if (!dernier || dernier.a_verifier.length) return;
@@ -221,7 +226,7 @@
     const nom = 'acte_anonymise_' + d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '_' + z(d.getHours()) + z(d.getMinutes()) + '.txt';
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([dernier.texte], { type: 'text/plain;charset=utf-8' }));
-    a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    a.download = nom; a.click(); exporte = true; setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
 })();
 </script>
